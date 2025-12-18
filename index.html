@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Servo Monitor IoT</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://cdn.tailwindcss.com"></script>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "TU_API_KEY",
+  databaseURL: "https://webcontrol-dcbcd-default-rtdb.firebaseio.com"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+const servoRef = ref(db, "servo");
+
+let lastSignalTime = 0;
+let esp32Connected = false;
+let angle = 10;
+
+// ESCUCHA DATOS DEL ESP32
+onValue(servoRef, (snap) => {
+  const data = snap.val();
+  if (!data) return;
+
+  angle = data.angle;
+  if (data.signal) {
+    esp32Connected = true;
+    lastSignalTime = Date.now();
+  }
+
+  updateUI();
+});
+
+// VERIFICA CONEXIÓN
+setInterval(() => {
+  esp32Connected = (Date.now() - lastSignalTime) < 3000;
+  updateUI();
+}, 1000);
+
+// BOTÓN SIMULADOR
+window.simulateServo = () => {
+  if (esp32Connected) return;
+
+  angle = angle === 10 ? 170 : 10;
+  set(servoRef, {
+    angle: angle,
+    signal: false
+  });
+};
+
+// ACTUALIZA INTERFAZ
+function updateUI() {
+  document.getElementById("angle").textContent = angle + "°";
+
+  const status = document.getElementById("status");
+  const btn = document.getElementById("simBtn");
+
+  if (esp32Connected) {
+    status.textContent = "🟢 ESP32 CONECTADO";
+    status.className = "text-green-400 font-bold";
+    btn.disabled = true;
+    btn.classList.add("opacity-50");
+  } else {
+    status.textContent = "🔴 SIN SEÑAL DEL ESP32";
+    status.className = "text-red-400 font-bold";
+    btn.disabled = false;
+    btn.classList.remove("opacity-50");
+  }
+
+  drawServo();
+}
+
+// DIBUJO DEL SERVO
+const canvas = document.getElementById("servoCanvas");
+const ctx = canvas.getContext("2d");
+
+function drawServo() {
+  ctx.clearRect(0, 0, 300, 200);
+
+  ctx.save();
+  ctx.translate(150, 150);
+  ctx.rotate(-angle * Math.PI / 180);
+
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, -80);
+  ctx.stroke();
+
+  ctx.restore();
+}
+</script>
+</head>
+
+<body class="bg-slate-900 text-white h-screen flex items-center justify-center">
+
+<div class="bg-slate-800 p-6 rounded-xl space-y-4 w-80 text-center">
+  <h1 class="text-xl font-bold">🦾 Servo Monitor</h1>
+
+  <p id="status" class="text-red-400 font-bold">🔴 SIN SEÑAL DEL ESP32</p>
+
+  <canvas id="servoCanvas" width="300" height="200" class="bg-white rounded"></canvas>
+
+  <p>Ángulo: <span id="angle">10°</span></p>
+
+  <button id="simBtn" onclick="simulateServo()"
+    class="w-full bg-blue-600 py-3 rounded hover:bg-blue-700 transition">
+    ▶ Simular Movimiento
+  </button>
+</div>
+
+</body>
+</html>
